@@ -10,6 +10,9 @@ dist
 out
 tsconfig.tsbuildinfo
 
+
+error.log
+
 # Environmental variables
 .env
 .env.local
