@@ -26,6 +26,10 @@ jobs:
           ref: ${{ inputs.ref || github.ref }}
           fetch-depth: 0
 
+      - name: Resolve commit
+        id: meta
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -42,17 +46,29 @@ jobs:
 
       - name: Build frontend
         env:
-          VITE_API_BASE_URL: ${{ secrets.ACC_VITE_API_BASE_URL }}
-          VITE_SARVAM_API_KEY: ${{ secrets.ACC_VITE_SARVAM_API_KEY }}
-          VITE_PLIVO_ENDPOINT_USERNAME: ${{ secrets.ACC_VITE_PLIVO_ENDPOINT_USERNAME }}
-          VITE_PLIVO_ENDPOINT_PASSWORD: ${{ secrets.ACC_VITE_PLIVO_ENDPOINT_PASSWORD }}
-          VITE_PLIVO_STREAM_URL: ${{ secrets.ACC_VITE_PLIVO_STREAM_URL }}
+          VITE_API_BASE_URL: ${{ secrets.VITE_API_BASE_URL }}
+          VITE_PLIVO_ENDPOINT_USERNAME: ${{ secrets.VITE_PLIVO_ENDPOINT_USERNAME }}
+          VITE_PLIVO_ENDPOINT_PASSWORD: ${{ secrets.VITE_PLIVO_ENDPOINT_PASSWORD }}
+          VITE_PLIVO_STREAM_URL: ${{ secrets.VITE_PLIVO_STREAM_URL }}
         run: |
           cd acc-frontend
           node node_modules/vite/bin/vite.js build
 
-      - uses: actions/upload-artifact@v4
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to Docker Hub
+        uses: docker/login-action@v3
         with:
-          name: acc-frontend-build-staging
-          path: ./acc-frontend/dist
-          retention-days: 1
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build & push image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./acc-frontend
+          push: true
+          platforms: linux/amd64
+          tags: |
+            ${{ secrets.DOCKERHUB_USERNAME }}/acc-frontend-staging:latest
+            ${{ secrets.DOCKERHUB_USERNAME }}/acc-frontend-staging:latest-${{ steps.meta.outputs.sha }}
