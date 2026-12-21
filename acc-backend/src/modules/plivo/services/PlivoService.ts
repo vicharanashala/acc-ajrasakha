@@ -259,7 +259,7 @@ export class PlivoService {
       speaker === 'caller' ? 'inbound' : speaker === 'supervisor' ? 'supervisor' : 'outbound';
     console.log(`🔌 [PLIVO-SERVICE] Initializing Sarvam STT WebSocket stream for call ${callId} (${streamKey}, speaker=${speaker})`);
 
-    const transcribeUrl = `wss://api.sarvam.ai/speech-to-text/ws?model=saaras:v3&mode=transcribe&language-code=unknown&sample_rate=16000&input_audio_codec=pcm_l16&high_vad_sensitivity=false`;
+    const transcribeUrl = `wss://api.sarvam.ai/speech-to-text/ws?model=saaras:v3&mode=transcribe&language-code=unknown&sample_rate=16000&input_audio_codec=pcm_l16&high_vad_sensitivity=true`;
 
     const headers = {
       'api-subscription-key': this.sarvamApiKey,
@@ -357,7 +357,7 @@ export class PlivoService {
     const session = this.activeStreams.get(key);
     if (!session) return;
 
-    const url = `wss://api.sarvam.ai/speech-to-text/ws?model=saaras:v3&mode=transcribe&language-code=unknown&sample_rate=16000&input_audio_codec=pcm_l16&high_vad_sensitivity=false`;
+    const url = `wss://api.sarvam.ai/speech-to-text/ws?model=saaras:v3&mode=transcribe&language-code=unknown&sample_rate=16000&input_audio_codec=pcm_l16&high_vad_sensitivity=true`;
     const headers = {
       'api-subscription-key': this.sarvamApiKey,
       'Api-Subscription-Key': this.sarvamApiKey,

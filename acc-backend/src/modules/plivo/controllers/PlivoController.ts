@@ -695,7 +695,7 @@ export class PlivoController {
         );
         const joinXml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-  ${supStreamUrl ? `<Stream contentType="audio/x-l16;rate=16000" noiseCancellation="true" audioTrack="inbound" noiseCancellationLevel="85" extraHeaders="parentCallUuid=${targetParentUuid},speaker=supervisor,userId=${supUid}">${supStreamUrl}</Stream>` : ''}
+  ${supStreamUrl ? `<Stream contentType="audio/x-l16;rate=16000" noiseCancellation="true" audioTrack="inbound" noiseCancellationLevel="60" extraHeaders="parentCallUuid=${targetParentUuid},speaker=supervisor,userId=${supUid}">${supStreamUrl}</Stream>` : ''}
   <MultiPartyCall role="Supervisor" coachMode="false" stayAlone="false" endMpcOnExit="false" startMpcOnEnter="false" enterSound="none" exitSound="none" statusCallbackUrl="${mpcEventsUrl}" statusCallbackMethod="POST" statusCallbackEvents="mpc-state-changes,participant-state-changes,add-participant-api-events" onExitActionUrl="${mpcExitActionUrl}" onExitActionMethod="POST">${requestedMpcName}</MultiPartyCall>
 </Response>`;
         res.set('Content-Type', 'text/xml');
@@ -925,7 +925,7 @@ export class PlivoController {
         );
         const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-  ${outboundAgentStreamUrl ? `<Stream contentType="audio/x-l16;rate=16000" noiseCancellation="true" audioTrack="inbound" noiseCancellationLevel="85" extraHeaders="parentCallUuid=${callUuid},speaker=${outboundSpeaker},userId=${agentIdStr}">${outboundAgentStreamUrl}</Stream>` : ''}
+  ${outboundAgentStreamUrl ? `<Stream contentType="audio/x-l16;rate=16000" noiseCancellation="true" audioTrack="inbound" noiseCancellationLevel="60" extraHeaders="parentCallUuid=${callUuid},speaker=${outboundSpeaker},userId=${agentIdStr}">${outboundAgentStreamUrl}</Stream>` : ''}
   <MultiPartyCall role="Agent" stayAlone="false" endMpcOnExit="false" startMpcOnEnter="true" record="true" recordFileFormat="mp3" recordMinMemberCount="1" recordCoachVoice="true" recordingCallbackUrl="${scopedRecordCallbackUrl}" recordingCallbackMethod="POST" statusCallbackUrl="${mpcEventsUrl}" statusCallbackMethod="POST" statusCallbackEvents="mpc-state-changes,participant-state-changes,add-participant-api-events" enterSound="none" exitSound="none" onExitActionUrl="${mpcExitActionUrl}" onExitActionMethod="POST">${mpcName}</MultiPartyCall>
 </Response>`;
 
@@ -1097,7 +1097,7 @@ export class PlivoController {
         );
         const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <Response>
-  <Stream contentType="audio/x-l16;rate=16000" noiseCancellation="true" audioTrack="inbound" noiseCancellationLevel="85" extraHeaders="parentCallUuid=${callUuid},speaker=caller">${callerStreamUrl}</Stream>
+  <Stream contentType="audio/x-l16;rate=16000" noiseCancellation="true" audioTrack="inbound" noiseCancellationLevel="60" extraHeaders="parentCallUuid=${callUuid},speaker=caller">${callerStreamUrl}</Stream>
   <Speak voice="MAN" language="en-US">${welcomeMessage}</Speak>
   <MultiPartyCall role="Customer" stayAlone="true" endMpcOnExit="true" startMpcOnEnter="true" record="true" recordFileFormat="mp3" recordMinMemberCount="1" recordCoachVoice="true" recordingCallbackUrl="${scopedRecordCallbackUrl}" recordingCallbackMethod="POST" statusCallbackUrl="${mpcEventsUrl}" statusCallbackMethod="POST" statusCallbackEvents="mpc-state-changes,participant-state-changes,add-participant-api-events" enterSound="none" exitSound="none" onExitActionUrl="${mpcExitActionUrl}" onExitActionMethod="POST">${mpcName}</MultiPartyCall>
   <Speak voice="MAN" language="en-US">Thank you for calling Annam Call Centre</Speak>

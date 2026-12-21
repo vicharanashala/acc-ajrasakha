@@ -20,7 +20,7 @@ import { getSessionId } from "@/lib/session";
  * Temporarily suppress undelivered/missed call UI alerts and toasts.
  * Set to `true` to re-enable the 20s watchdog banner and SSE failure toasts.
  */
-export const SHOW_UNDELIVERED_CALL_ALERTS = false;
+export const SHOW_UNDELIVERED_CALL_ALERTS = true;
 
 export interface CallTranscript {
   track: "inbound" | "outbound";

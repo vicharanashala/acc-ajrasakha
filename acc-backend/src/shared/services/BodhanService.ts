@@ -206,7 +206,7 @@ export class BodhanService {
   }
 
   /**
-   * Translates text via Bodhan AI (POST /translate, indic-translate model).
+   * Translates text via Bodhan AI (POST /v1/chat/completions, indic-translate model).
    */
   static async translateText(
     text: string,
@@ -224,16 +224,18 @@ export class BodhanService {
 
     const targetCode = toBodhanLangCode(targetLang) || targetLang;
     const sourceCode = toBodhanLangCode(sourceLang);
+    const url = `${this.getBaseUrl()}/v1/chat/completions`;
 
-    const payload: Record<string, string> = {
-      text: cleanText,
-      target_language: targetCode,
+    const payload: Record<string, unknown> = {
+      model: 'indic-translate',
+      messages: [{ role: 'user', content: cleanText }],
+      target_language_code: targetCode,
     };
     if (sourceCode) {
-      payload.source_language = sourceCode;
+      payload.source_language_code = sourceCode;
     }
 
-    const response = await axios.post(`${this.getBaseUrl()}/translate`, payload, {
+    const response = await axios.post(url, payload, {
       headers: {
         Authorization: `Bearer ${apiKey}`,
         'Content-Type': 'application/json',
@@ -242,6 +244,7 @@ export class BodhanService {
     });
 
     const translated =
+      response.data?.choices?.[0]?.message?.content ??
       response.data?.translated_text ??
       response.data?.translation ??
       response.data?.text ??
