@@ -93,7 +93,8 @@ export function detectLanguageFromText(text: string, hint?: string | null): stri
 
   const normalizedHint = hint && hint !== 'unknown' && hint !== 'auto' ? fromBodhanLangCode(hint) : undefined;
 
-  if (/[\u0900-\u097F]/.test(clean)) {
+  // The danda marks (U+0964/5) live in the Devanagari block but punctuate other scripts too.
+  if (/[\u0900-\u097F]/.test(clean.replace(/[\u0964\u0965]/g, ''))) {
     if (normalizedHint === 'mr-IN' || /[\u0933]/.test(clean)) return 'mr-IN';
     if (
       normalizedHint &&

@@ -123,6 +123,30 @@ export const initWebSocket = (server: Server) => {
       return result;
     };
 
+    // Browser clients ask for the turns spoken before they joined (e.g. a supervisor barging in).
+    // Registered before authentication so that a request sent right on open is not dropped.
+    let markAuthSettled: () => void = () => { };
+    const authSettled = new Promise<void>((resolve) => { markAuthSettled = resolve; });
+    ws.on('message', async (data: Buffer) => {
+      let msg: any;
+      try {
+        msg = JSON.parse(data.toString());
+      } catch {
+        return;
+      }
+      if (msg?.event !== 'sync_transcripts' || !msg.callId) return;
+      await authSettled;
+      const userId = (ws as any).userId;
+      const callUuid = String(msg.callId);
+      if (!userId || !plivoService.getCallRecipients(callUuid).has(userId) || ws.readyState !== WebSocket.OPEN) return;
+      ws.send(JSON.stringify({
+        type: 'transcript_history',
+        callId: callUuid,
+        turns: plivoService.getTranscriptTurns(callUuid),
+        timestamp: new Date().toISOString(),
+      }));
+    });
+
     // Authenticate client if token query param is provided
     try {
       const reqUrl = req.url || '';
@@ -147,6 +171,7 @@ export const initWebSocket = (server: Server) => {
       } catch { }
       return;
     }
+    markAuthSettled();
 
     const handleCallEnd = async (): Promise<number> => {
       if (!isMediaStream || isCallEnded) return -1;
@@ -468,7 +493,7 @@ export const initWebSocket = (server: Server) => {
               track: result.track,
               speaker: result.speaker,
               ...(result.speakerName ? { speakerName: result.speakerName } : {}),
-              timestamp: new Date().toISOString()
+              timestamp: (result.timestamp ?? new Date()).toISOString()
             };
 
             const clientCount = sendTargeted(callId, transcriptMessage);

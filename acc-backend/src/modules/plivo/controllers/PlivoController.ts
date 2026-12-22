@@ -1491,6 +1491,7 @@ export class PlivoController {
 
 
   @Post('/call-answered')
+  @Authorized()
   @HttpCode(200)
   @OpenAPI({ summary: 'Save call answered state immediately when call connects in browser' })
   async handleBrowserCallAnswered(
@@ -1675,6 +1676,7 @@ export class PlivoController {
   }
 
   @Post('/call-rejected')
+  @Authorized()
   @HttpCode(200)
   @OpenAPI({ summary: 'Save call rejected state immediately when agent rejects incoming call' })
   async handleBrowserCallRejected(
@@ -3589,6 +3591,7 @@ export class PlivoController {
   }
 
   @Get('/history')
+  @Authorized()
   @HttpCode(200)
   @OpenAPI({ summary: 'Get call history from database' })
   async getHistory(

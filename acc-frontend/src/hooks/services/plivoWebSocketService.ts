@@ -31,6 +31,7 @@ export interface PendingCallActionInfo {
 export interface PlivoTranscriptMessage {
   type:
     | 'transcript'
+    | 'transcript_history'
     | 'call_start'
     | 'call_end'
     | 'call_disconnected'
@@ -63,6 +64,7 @@ export interface PlivoTranscriptMessage {
   };
   reason?: string;
   data?: any;
+  turns?: Array<Omit<PlivoTranscriptMessage, 'type' | 'callId'>>;
 }
 
 export class PlivoWebSocketService {
@@ -73,6 +75,7 @@ export class PlivoWebSocketService {
   private messageHandlers: Map<string, ((message: PlivoTranscriptMessage) => void)[]> = new Map();
   private currentToken: string | undefined = undefined;
   private isIntentionalDisconnect = false;
+  private historyCallId: string | null = null;
 
   constructor() {
     this.setupEventHandlers();
@@ -118,6 +121,7 @@ export class PlivoWebSocketService {
 
         this.ws.onopen = () => {
           this.reconnectAttempts = 0;
+          this.sendHistoryRequest();
           resolve();
         };
 
@@ -174,6 +178,18 @@ export class PlivoWebSocketService {
     if (this.ws) {
       this.ws.close();
       this.ws = null;
+    }
+  }
+
+  /** Fetch the turns spoken before this client started listening. Re-sent after a reconnect. */
+  requestTranscriptHistory(callId: string) {
+    this.historyCallId = callId;
+    this.sendHistoryRequest();
+  }
+
+  private sendHistoryRequest() {
+    if (this.historyCallId && this.isConnected()) {
+      this.ws!.send(JSON.stringify({ event: 'sync_transcripts', callId: this.historyCallId }));
     }
   }
 

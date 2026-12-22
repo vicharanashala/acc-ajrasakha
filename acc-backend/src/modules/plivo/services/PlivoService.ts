@@ -8,7 +8,7 @@ import { ObjectId } from 'mongodb';
 import { PLIVO_TYPES } from '../types.js';
 import type { ICallDetailsRepository, CallTranscriptMessage } from '#shared/database/interfaces/ICallDetailsRepository.js';
 import { logger } from '#root/utils/logger.js';
-import { BodhanService } from '#shared/services/BodhanService.js';
+import { BodhanService, detectLanguageFromText } from '#shared/services/BodhanService.js';
 
 interface WsSession {
   ws: WebSocket;
@@ -20,6 +20,7 @@ interface WsSession {
 export type StreamSpeakerRole = 'caller' | 'agent' | 'supervisor';
 
 export interface TranscriptEmitResult {
+  timestamp?: Date;
   track: 'inbound' | 'outbound';
   speaker: StreamSpeakerRole;
   speakerName?: string;
@@ -32,7 +33,7 @@ interface SarvamStreamSession {
   streamKey: string;
   speaker: StreamSpeakerRole;
   speakerName?: string;
-  summaryKey: 'inbound' | 'outbound' | 'supervisor';
+  summaryKey: 'inbound' | 'outbound';
   transcribeWsSession: WsSession;
   onTranscript: (result: TranscriptEmitResult) => void;
   lastOriginal: string;
@@ -199,6 +200,18 @@ export class PlivoService {
   */
 
   /**
+   * The STT language tag describes the whole utterance and is often "en-IN" for speech that
+   * contains another script (e.g. Kannada followed by "Okay"). The script in the text wins.
+   */
+  private resolveSourceLang(text: string, sttLang?: string): string | undefined {
+    const hasNonLatinLetters = /(?!\p{Script=Latin})\p{L}/u.test(text);
+    const sttSaysEnglishOrNothing = !sttLang || sttLang === 'unknown' || sttLang.startsWith('en');
+    if (!hasNonLatinLetters || !sttSaysEnglishOrNothing) return sttLang;
+    const fromScript = detectLanguageFromText(text);
+    return fromScript.startsWith('en') || fromScript === 'unknown' ? undefined : fromScript;
+  }
+
+  /**
    * Fast text translation using Bodhan AI's indic-translate model.
    * Auto-detects English / ASCII and returns instantly (0ms).
    * Gracefully falls back to original text on timeout / error so stream never hangs.
@@ -208,7 +221,8 @@ export class PlivoService {
     if (!cleanText) return '';
 
     // Instant bypass for English / ASCII text (0ms)
-    const isEnglish = (sourceLang && sourceLang.startsWith('en')) || /^[\x00-\x7F]*$/.test(cleanText);
+    const resolvedLang = this.resolveSourceLang(cleanText, sourceLang);
+    const isEnglish = resolvedLang?.startsWith('en') || /^[\x00-\x7F]*$/.test(cleanText);
     if (isEnglish) {
       return cleanText;
     }
@@ -218,7 +232,7 @@ export class PlivoService {
     }
 
     try {
-      return await BodhanService.translateText(cleanText, 'en-IN', sourceLang, 5000);
+      return await BodhanService.translateText(cleanText, 'en-IN', resolvedLang, 5000);
     } catch (err: any) {
       console.warn(`⚠️ [PLIVO-SERVICE] Bodhan Translation API warning (${err.message}). Falling back to original text.`);
       return cleanText;
@@ -255,8 +269,7 @@ export class PlivoService {
     onTranscript: (result: TranscriptEmitResult) => void
   ): void {
     const key = `${callId}_${streamKey}`;
-    const summaryKey: 'inbound' | 'outbound' | 'supervisor' =
-      speaker === 'caller' ? 'inbound' : speaker === 'supervisor' ? 'supervisor' : 'outbound';
+    const summaryKey: 'inbound' | 'outbound' = speaker === 'caller' ? 'inbound' : 'outbound';
     console.log(`🔌 [PLIVO-SERVICE] Initializing Sarvam STT WebSocket stream for call ${callId} (${streamKey}, speaker=${speaker})`);
 
     const transcribeUrl = `wss://api.sarvam.ai/speech-to-text/ws?model=saaras:v3&mode=transcribe&language-code=unknown&sample_rate=16000&input_audio_codec=pcm_l16&high_vad_sensitivity=true`;
@@ -466,7 +479,7 @@ export class PlivoService {
       return {
         mappedTrack: 'outbound',
         speaker: 'supervisor',
-        summaryBucket: `${callId}_supervisor`,
+        summaryBucket: `${callId}_outbound`,
       };
     }
     if (session.speaker === 'agent') {
@@ -524,6 +537,7 @@ export class PlivoService {
           this.activeTranslations.set(summaryBucket, (currentTrans + ' ' + finalTranslatedText).trim());
         }
 
+        const timestamp = new Date();
         const turns = this.activeTranscriptTurns.get(callId) || [];
         turns.push({
           track: mappedTrack,
@@ -532,7 +546,7 @@ export class PlivoService {
           originalText,
           translatedText: finalTranslatedText || '',
           detectedLanguage: session.detectedLanguage,
-          timestamp: new Date(),
+          timestamp,
         });
         this.activeTranscriptTurns.set(callId, turns);
 
@@ -543,6 +557,7 @@ export class PlivoService {
           originalText,
           translatedText: finalTranslatedText,
           detectedLanguage: session.detectedLanguage,
+          timestamp,
         });
       }
       session.debounceTimer = null;

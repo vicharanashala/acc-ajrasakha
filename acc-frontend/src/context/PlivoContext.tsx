@@ -461,6 +461,27 @@ export const PlivoProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       }
     });
 
+    ws.onMessage("transcript_history", (message: PlivoTranscriptMessage) => {
+      const currentUuid = parentCallUuidRef.current || activeCallUuidRef.current;
+      if (!message.turns?.length || (currentUuid && message.callId !== currentUuid)) return;
+
+      const history: CallTranscript[] = message.turns.map((turn) => ({
+        track: turn.track || "inbound",
+        speaker: turn.speaker,
+        ...(turn.speakerName ? { speakerName: turn.speakerName } : {}),
+        text: turn.originalText || turn.translatedText || "",
+        originalText: turn.originalText || "",
+        translatedText: turn.translatedText || turn.originalText || "",
+        detectedLanguage: turn.detectedLanguage || "unknown",
+        timestamp: turn.timestamp,
+      }));
+      const keyOf = (t: CallTranscript) => `${t.speaker}|${new Date(t.timestamp).getTime()}|${t.originalText}`;
+      setTranscripts((prev) => {
+        const merged = new Map([...history, ...prev].map((t) => [keyOf(t), t]));
+        return [...merged.values()].sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+      });
+    });
+
     ws.onMessage("call_end", (message: any) => {
       console.log("📴 [PlivoContext] Call ended from WebSocket:", message);
       const currentUuid = activeCallUuidRef.current || parentCallUuidRef.current;
@@ -649,7 +670,10 @@ export const PlivoProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         const rawCaller = callerName || callerID || "Unknown Caller";
         const callUuid = callInfo?.callUUID || callInfo?.calluuid || (callerID?.includes("-") ? callerID : undefined);
 
-        const parentUuid = extractParentCallUuid(_extraHeaders, callInfo, callerID, callerName) || incomingAttemptCallUuidRef.current;
+        const parentUuid =
+          extractParentCallUuid(_extraHeaders, callInfo, callerID, callerName) ||
+          autoJoinCallUuidRef.current ||
+          incomingAttemptCallUuidRef.current;
         if (parentUuid) {
           console.log(`🔗 [PlivoContext] Captured parentCallUuid from incoming headers or SSE attempt: ${parentUuid}`);
           parentCallUuidRef.current = parentUuid;
@@ -752,6 +776,7 @@ export const PlivoProvider: React.FC<{ children: React.ReactNode }> = ({ childre
             const finalUuid = resolvedUuid || answeredCallUuid;
             if (finalUuid) {
               refreshCallLiveStatus(finalUuid);
+              wsRef.current?.requestTranscriptHistory(finalUuid);
             }
           }).catch((e) => console.warn("Failed to notify call answered:", e));
         }

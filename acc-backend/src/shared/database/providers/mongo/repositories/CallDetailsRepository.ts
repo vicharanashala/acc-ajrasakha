@@ -1440,13 +1440,13 @@ export class CallDetailsRepository implements ICallDetailsRepository {
 
       const totalCalls = await this.callDetailsCollection.countDocuments(baseMatch, { session });
 
-      const todayMatch = { createdAt: { $gte: today }, ...dateFilter.createdAt };
+      const todayMatch = { $and: [dateFilter, { createdAt: { $gte: today } }] };
       const callsToday = await this.callDetailsCollection.countDocuments(todayMatch, { session });
 
-      const weekMatch = { createdAt: { $gte: weekAgo }, ...dateFilter.createdAt };
+      const weekMatch = { $and: [dateFilter, { createdAt: { $gte: weekAgo } }] };
       const callsThisWeek = await this.callDetailsCollection.countDocuments(weekMatch, { session });
 
-      const monthMatch = { createdAt: { $gte: monthAgo }, ...dateFilter.createdAt };
+      const monthMatch = { $and: [dateFilter, { createdAt: { $gte: monthAgo } }] };
       const callsThisMonth = await this.callDetailsCollection.countDocuments(monthMatch, { session });
 
       const domainsResult = await this.callQueriesCollection.aggregate([
