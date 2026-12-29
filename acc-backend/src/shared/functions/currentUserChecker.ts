@@ -29,6 +29,10 @@ export const currentUserChecker: CurrentUserChecker = async (
     }
     return user;
   } catch (err) {
-    throw new UnauthorizedError('Failed to authenticate user');
+    if (err instanceof UnauthorizedError) {
+      throw err;
+    }
+    console.error('CurrentUserChecker infrastructure error:', err);
+    throw err;
   }
 };

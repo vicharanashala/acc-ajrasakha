@@ -1,6 +1,14 @@
-﻿import { getOrCreateSessionId } from "@/lib/session";
+import { getOrCreateSessionId } from "@/lib/session";
+import { env } from "@/config/env";
 
-const API_BASE = import.meta.env.VITE_API_BASE_URL || 'http://localhost:4001/api';
+export class RefreshAuthError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.name = "RefreshAuthError";
+    this.status = status;
+  }
+}
 
 async function parseError(res: Response, fallback: string): Promise<string> {
   try {
@@ -18,7 +26,9 @@ async function parseError(res: Response, fallback: string): Promise<string> {
 }
 
 export class AuthService {
-  private _baseUrl = `${API_BASE}/auth`;
+  private get _baseUrl(): string {
+    return `${env.apiBaseUrl()}/auth`;
+  }
 
   async login({ email, password }: { email: string; password: string }) {
     const sessionId = getOrCreateSessionId();
@@ -73,7 +83,7 @@ export class AuthService {
 
     if (!res.ok) {
       const msg = await parseError(res, `Token refresh failed (${res.status})`);
-      throw new Error(msg);
+      throw new RefreshAuthError(msg, res.status);
     }
 
     return res.json() as Promise<{

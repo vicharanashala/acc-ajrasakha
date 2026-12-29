@@ -3190,12 +3190,15 @@ export class PlivoController {
   @Get('/calls/:callUuid/live-status')
   @Authorized(['call_agent', 'supervisor', 'admin'])
   @HttpCode(200)
-  @OpenAPI({ summary: 'Get live participant & escalation status snapshot for a call' })
+  @OpenAPI({ summary: 'Get live participant, escalation status, and generated questions snapshot for a call' })
   async getCallLiveStatus(
     @Param('callUuid') callUuid: string,
     @CurrentUser() currentUser: IUser
   ): Promise<any> {
-    const live = await this.callDetailsRepository.getLiveStatusByCallUuid(callUuid);
+    const [live, callQueries] = await Promise.all([
+      this.callDetailsRepository.getLiveStatusByCallUuid(callUuid),
+      this.callDetailsRepository.getQueriesByCallUuid(callUuid),
+    ]);
     if (!live) {
       throw new BadRequestError(`Call ${callUuid} not found`);
     }
@@ -3212,12 +3215,28 @@ export class PlivoController {
       throw new ForbiddenError('Not authorized to view status for this call');
     }
 
+    const generatedQuestions = (callQueries || [])
+      .filter((q) => q.type !== 'AI-drafted')
+      .map((q) => ({
+        id: q._id ? q._id.toString() : `${q.callUuid}-${q.question}`,
+        question: q.question || '',
+        answer: q.answer || '',
+        agri_specialist: q.agri_specialist || 'ACC_AGENT',
+        referenceSource: q.referenceSource || 'acc_agent_hitl',
+        authorName: q.authorName || '',
+        sourceName: q.sourceName || '',
+        sourceLink: q.sourceLink || '',
+        weather: q.weather ?? null,
+        createdAt: q.createdAt ? new Date(q.createdAt).toISOString() : undefined,
+      }));
+
     return {
       callUuid,
       status: live.status,
       participants: live.participants || [],
       pendingAction: live.pendingAction || null,
       currentAgent: live.currentAgent || null,
+      generatedQuestions,
     };
   }
 
