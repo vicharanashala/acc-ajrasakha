@@ -28,6 +28,8 @@
     "build",
     "dist",
     "**/*.spec.ts",
-    "**/*.d.ts"
+    "**/*.test.ts",
+    "**/*.d.ts",
+    "vitest.config.ts"
   ]
 }

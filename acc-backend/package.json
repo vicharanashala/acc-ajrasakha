@@ -8,7 +8,11 @@
     "dev": "concurrently \"pnpm run watch:compile\" \"pnpm run watch:build\"",
     "watch:compile": "tsc --watch",
     "watch:build": "nodemon --watch build --ext js --exec \"node build/index.js\"",
-    "build": "tsc"
+    "build": "tsc",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:ci": "vitest run --reporter=default --reporter=junit --reporter=json"
   },
   "imports": {
     "#root/*.js": "./build/*.js",
@@ -20,17 +24,22 @@
     "node": ">=14.0.0"
   },
   "devDependencies": {
+    "@swc/core": "^1.12.0",
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.0",
     "@types/jsonwebtoken": "^9.0.9",
     "@types/node": "^22.7.5",
-    "@types/ws": "^8.18.1",
     "@types/nodemailer": "^6.4.17",
+    "@types/ws": "^8.18.1",
     "concurrently": "^9.1.2",
     "nodemon": "^3.1.10",
-    "typescript": "^5.8.3"
+    "typescript": "^5.8.3",
+    "unplugin-swc": "^1.5.4",
+    "vite-tsconfig-paths": "^5.1.4",
+    "vitest": "^3.2.3"
   },
   "dependencies": {
+    "@scalar/express-api-reference": "^0.8.4",
     "axios": "^1.9.0",
     "bcryptjs": "^3.0.3",
     "body-parser": "^1.20.3",
@@ -53,7 +62,6 @@
     "reflect-metadata": "^0.2.2",
     "routing-controllers": "^0.11.2",
     "routing-controllers-openapi": "github:adityabmv/routing-controllers-openapi",
-    "@scalar/express-api-reference": "^0.8.4",
     "socks-proxy-agent": "^8.0.5",
     "winston": "^3.17.0",
     "ws": "^8.20.0"
