@@ -28,6 +28,19 @@ export interface PendingCallActionInfo {
   initiatedByName?: string;
 }
 
+export interface SyncedGeneratedQuestion {
+  id: string;
+  question: string;
+  answer: string;
+  agri_specialist: string;
+  referenceSource: string;
+  weather?: any;
+  authorName?: string;
+  sourceName?: string;
+  sourceLink?: string;
+  createdAt?: string;
+}
+
 export interface PlivoTranscriptMessage {
   type:
     | 'transcript'
@@ -37,7 +50,9 @@ export interface PlivoTranscriptMessage {
     | 'call_disconnected'
     | 'transcription_error'
     | 'participant_status_update'
-    | 'mpc_call_ended';
+    | 'mpc_call_ended'
+    | 'generated_question_added'
+    | 'questions_history';
   callId: string;
   callUuid?: string;
   track?: 'inbound' | 'outbound';
@@ -53,6 +68,9 @@ export interface PlivoTranscriptMessage {
   status?: string;
   participants?: CallParticipantStatus[];
   pendingAction?: PendingCallActionInfo | null;
+  generatedByUserId?: string;
+  question?: SyncedGeneratedQuestion;
+  questions?: SyncedGeneratedQuestion[];
   eventDetail?: {
     event?: string;
     userId?: string;

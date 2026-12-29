@@ -8,8 +8,9 @@ import type {
   PlivoTranscriptMessage,
   CallParticipantStatus,
   PendingCallActionInfo,
+  SyncedGeneratedQuestion,
 } from "@/hooks/services/plivoWebSocketService";
-export type { CallParticipantStatus, PendingCallActionInfo };
+export type { CallParticipantStatus, PendingCallActionInfo, SyncedGeneratedQuestion };
 import { UserService } from "@/hooks/services/userService";
 import { env } from "@/config/env";
 import { toast } from "sonner";
@@ -72,6 +73,7 @@ export interface PlivoContextType {
   triggerUndeliveredAlert: (alert: { callUuid?: string; number: string; reason?: string }) => void;
   callParticipants: CallParticipantStatus[];
   pendingCallAction: PendingCallActionInfo | null;
+  syncedQuestions: SyncedGeneratedQuestion[];
 
   // Actions
   initiateRedial: (phoneNumber: string, metadata?: any) => Promise<boolean>;
@@ -183,7 +185,24 @@ export const PlivoProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   // Live participant / supervisor tracking state
   const [callParticipants, setCallParticipants] = useState<CallParticipantStatus[]>([]);
   const [pendingCallAction, setPendingCallAction] = useState<PendingCallActionInfo | null>(null);
+  const [syncedQuestions, setSyncedQuestions] = useState<SyncedGeneratedQuestion[]>([]);
   const prevParticipantStatusMapRef = useRef<Map<string, string>>(new Map());
+
+  const mergeSyncedQuestions = useCallback((incoming: SyncedGeneratedQuestion[]) => {
+    if (!Array.isArray(incoming) || incoming.length === 0) return;
+    setSyncedQuestions((prev) => {
+      const existingIds = new Set(prev.map((q) => q.id));
+      const next = [...prev];
+      let changed = false;
+      for (const item of incoming) {
+        if (!item?.id || existingIds.has(item.id)) continue;
+        existingIds.add(item.id);
+        next.push(item);
+        changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, []);
 
   // Clear undelivered alert helper
   const clearUndeliveredCallAlert = useCallback(() => {
@@ -284,6 +303,7 @@ export const PlivoProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     prevParticipantStatusMapRef.current.clear();
     setCallParticipants([]);
     setPendingCallAction(null);
+    setSyncedQuestions([]);
   }, []);
 
   const applyParticipantSnapshot = useCallback(
@@ -332,17 +352,20 @@ export const PlivoProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       if (!uuid) return;
       try {
         const res = await plivoApi.getCallLiveStatus(uuid);
+        const activeUuid = parentCallUuidRef.current || activeCallUuidRef.current;
+        if (activeUuid && activeUuid !== uuid) return;
         if (res && Array.isArray(res.participants)) {
-          const activeUuid = parentCallUuidRef.current || activeCallUuidRef.current;
-          if (activeUuid && activeUuid !== uuid) return;
           const isInitial = prevParticipantStatusMapRef.current.size === 0;
           applyParticipantSnapshot(res.participants, res.pendingAction || null, undefined, isInitial);
+        }
+        if (res && Array.isArray(res.generatedQuestions)) {
+          mergeSyncedQuestions(res.generatedQuestions);
         }
       } catch {
         // Ignore transient status fetch failure
       }
     },
-    [applyParticipantSnapshot]
+    [applyParticipantSnapshot, mergeSyncedQuestions]
   );
 
   const terminateCallFromServer = useCallback(
@@ -418,6 +441,7 @@ export const PlivoProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }
       }
       setTranscripts([]);
+      setSyncedQuestions([]);
       setFarmerDetectedLanguage(null);
     });
 
@@ -511,6 +535,28 @@ export const PlivoProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       terminateCallFromServerRef.current(message.callUuid || message.callId, message.reason);
     });
 
+    ws.onMessage("generated_question_added", (message: PlivoTranscriptMessage) => {
+      const currentUuid = parentCallUuidRef.current || activeCallUuidRef.current;
+      const msgCallId = message.callUuid || message.callId;
+      if (currentUuid && msgCallId && currentUuid !== msgCallId) {
+        return;
+      }
+      if (message.question) {
+        mergeSyncedQuestions([message.question]);
+      }
+    });
+
+    ws.onMessage("questions_history", (message: PlivoTranscriptMessage) => {
+      const currentUuid = parentCallUuidRef.current || activeCallUuidRef.current;
+      const msgCallId = message.callUuid || message.callId;
+      if (currentUuid && msgCallId && currentUuid !== msgCallId) {
+        return;
+      }
+      if (Array.isArray(message.questions) && message.questions.length > 0) {
+        mergeSyncedQuestions(message.questions);
+      }
+    });
+
     const initConnection = async () => {
       let token: string | undefined = undefined;
       try {
@@ -526,7 +572,7 @@ export const PlivoProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
     initConnection();
     setIsRecording(true);
-  }, [activeCall?.uuid]);
+  }, [activeCall?.uuid, mergeSyncedQuestions]);
 
   // Conditional 5s fallback poll ONLY while active call has escalation/other staff (multi-instance reliability, zero idle load)
   const activeCallKey = activeCall?.uuid || null;
@@ -696,6 +742,7 @@ export const PlivoProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         activeCallInfoRef.current = { number: callerPhone, direction: "inbound" };
 
         setTranscripts([]);
+        setSyncedQuestions([]);
         setFarmerDetectedLanguage(null);
         setLanguageManuallyChanged(false);
         lastCallUuidRef.current = null;
@@ -1101,6 +1148,7 @@ export const PlivoProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         }, 30000);
 
         setTranscripts([]);
+        setSyncedQuestions([]);
         setFarmerDetectedLanguage(null);
         setLanguageManuallyChanged(false);
         setCallTimerSeconds(0);
@@ -1126,6 +1174,7 @@ export const PlivoProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         // Backend dials the supervisor's SIP softphone directly into the active MPC room
         await plivoApi.prepareSupervisorJoin(targetCallUuid);
         connectWebSocket();
+        refreshCallLiveStatus(targetCallUuid);
         toast.success("Connecting you to live call...");
         return true;
       } catch (error: any) {
@@ -1141,7 +1190,7 @@ export const PlivoProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         return false;
       }
     },
-    [currentUser?._id, currentUser?.agent, connectWebSocket]
+    [currentUser?._id, currentUser?.agent, connectWebSocket, refreshCallLiveStatus]
   );
 
   // Outbound Redial Handler
@@ -1164,6 +1213,7 @@ export const PlivoProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
         // Reset call audio & UI state
         setTranscripts([]);
+        setSyncedQuestions([]);
         setFarmerDetectedLanguage(null);
         setLanguageManuallyChanged(false);
         setCallTimerSeconds(0);
@@ -1367,6 +1417,7 @@ export const PlivoProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     setCallStatus("idle");
     setActiveCall(null);
     setTranscripts([]);
+    setSyncedQuestions([]);
     setCallTimerSeconds(0);
     setLastCompletedCallDuration(null);
     disconnectWebSocket();
@@ -1390,6 +1441,7 @@ export const PlivoProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       console.error("Error logging out Plivo client:", error);
     }
     disconnectWebSocket();
+    setSyncedQuestions([]);
     setCallStatus("idle");
     setActiveCall(null);
   }, [disconnectWebSocket]);
@@ -1419,6 +1471,7 @@ export const PlivoProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         triggerUndeliveredAlert,
         callParticipants,
         pendingCallAction,
+        syncedQuestions,
         initiateRedial,
         joinCallAsSupervisor,
         answerCall,
@@ -1466,6 +1519,7 @@ const defaultFallbackPlivoContext: PlivoContextType = {
   triggerUndeliveredAlert: () => { },
   callParticipants: [],
   pendingCallAction: null,
+  syncedQuestions: [],
   initiateRedial: async () => false,
   joinCallAsSupervisor: async () => false,
   answerCall: () => { },

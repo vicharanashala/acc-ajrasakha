@@ -291,7 +291,7 @@ export class AccAgentController {
         }
 
         // Add individual query with its own metadata to call_queries collection
-        await this.callDetailsRepository.addQueryToCall(targetCallUuid, {
+        const savedQueryId = await this.callDetailsRepository.addQueryToCall(targetCallUuid, {
           type: 'GDB',
           metadata: {
             extracted_query: extractedQuery,
@@ -315,7 +315,61 @@ export class AccAgentController {
           sourceLink,
           weather
         });
-        console.log(`✅ [AccAgentController] Saved question and metadata to call_queries for callUuid: ${body.callUuid}`);
+        console.log(`✅ [AccAgentController] Saved question and metadata to call_queries for callUuid: ${targetCallUuid} (queryId: ${savedQueryId})`);
+
+        if (threadState && typeof threadState === 'object') {
+          threadState.savedQueryId = savedQueryId;
+          threadState.resolvedCallUuid = targetCallUuid;
+        }
+
+        // Broadcast generated question in real-time to all active participants of this call
+        if (!isTestCall) {
+          try {
+            const liveCall =
+              (await this.callDetailsRepository.getLiveStatusByCallUuid(targetCallUuid)) ||
+              existingCallDetails;
+            const recipientSet = new Set<string>();
+            if (liveCall?.agent?.userid) recipientSet.add(liveCall.agent.userid.toString());
+            if (liveCall?.currentAgent?.userid) recipientSet.add(liveCall.currentAgent.userid.toString());
+            if (Array.isArray(liveCall?.participants)) {
+              for (const p of liveCall.participants) {
+                if (p?.userId && p.status !== 'left' && p.status !== 'failed') {
+                  recipientSet.add(String(p.userId));
+                }
+              }
+            }
+            if (currentUser?._id) {
+              recipientSet.add(String(currentUser._id));
+            }
+
+            const nowIso = new Date().toISOString();
+            this.plivoService.emitCallEvent(
+              targetCallUuid,
+              {
+                type: 'generated_question_added',
+                callId: targetCallUuid,
+                callUuid: targetCallUuid,
+                generatedByUserId: currentUser?._id ? String(currentUser._id) : undefined,
+                question: {
+                  id: savedQueryId,
+                  question: extractedQuery,
+                  answer: finalAnswerMarkdown,
+                  agri_specialist: 'ACC_AGENT',
+                  referenceSource: 'acc_agent_hitl',
+                  authorName,
+                  sourceName,
+                  sourceLink,
+                  weather,
+                  createdAt: nowIso,
+                },
+                timestamp: nowIso,
+              },
+              Array.from(recipientSet),
+            );
+          } catch (emitErr) {
+            console.warn(`[AccAgentController] Non-fatal error broadcasting generated question for ${targetCallUuid}:`, emitErr);
+          }
+        }
 
         // If real call with farmer phone, upsert Farmers_info with confirmed profile
         if (!isTestCall && farmerPhone) {

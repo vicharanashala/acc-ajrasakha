@@ -522,7 +522,7 @@ const renderWeatherInsights = (weatherInput: any) => {
 };
 
 export const CallInterface = () => {
-  const { undeliveredCallAlert, clearUndeliveredCallAlert, resetCallState } = usePlivo();
+  const { undeliveredCallAlert, clearUndeliveredCallAlert, resetCallState, syncedQuestions } = usePlivo();
   const { user: authUser } = useAuthStore();
   const { data: user } = useGetCurrentUser({ enabled: !!authUser });
 
@@ -545,6 +545,7 @@ export const CallInterface = () => {
     sourceLink?: string;
   }
   const [questions, setQuestions] = useState<ExtGeneratedQuestion[]>([]);
+  const dismissedQuestionIdsRef = useRef<Set<string>>(new Set());
   const [translatedQuestions, setTranslatedQuestions] = useState<Record<string, string>>({});
   const [translatedAnswers, setTranslatedAnswers] = useState<Record<string, string>>({});
   const [translatingQuestions, setTranslatingQuestions] = useState<Record<string, boolean>>({});
@@ -900,6 +901,7 @@ export const CallInterface = () => {
     setFarmerProfile(null);
     setTranscriptsList([]);
     setQuestions([]);
+    dismissedQuestionIdsRef.current.clear();
     setTranslatedQuestions({});
     setTranslatedAnswers({});
     setTranslatingQuestions({});
@@ -1244,10 +1246,50 @@ export const CallInterface = () => {
   };
 
   const handleResetQuestions = () => {
-    setQuestions([]);
+    setQuestions((prev) => {
+      for (const q of prev) {
+        if (q.id) dismissedQuestionIdsRef.current.add(q.id);
+      }
+      return [];
+    });
     setHasGeneratedQuestions(false);
     toast.success("Questions cleared");
   };
+
+  // Merge generated questions synced from other call participants (and pre-join call history)
+  useEffect(() => {
+    if (isSimulatingMode || (callUuid && callUuid.startsWith("testing_"))) return;
+    if (!syncedQuestions || syncedQuestions.length === 0) return;
+
+    let added = false;
+    setQuestions((prev) => {
+      const existingIds = new Set(prev.map((q) => q.id));
+      const additions: ExtGeneratedQuestion[] = [];
+      for (const sq of syncedQuestions) {
+        if (!sq?.id || existingIds.has(sq.id) || dismissedQuestionIdsRef.current.has(sq.id)) {
+          continue;
+        }
+        existingIds.add(sq.id);
+        additions.push({
+          id: sq.id,
+          question: sq.question,
+          answer: sq.answer,
+          agri_specialist: sq.agri_specialist || "ACC_AGENT",
+          referenceSource: sq.referenceSource || "acc_agent_hitl",
+          weather: sq.weather,
+          authorName: sq.authorName,
+          sourceName: sq.sourceName,
+          sourceLink: sq.sourceLink,
+        });
+      }
+      if (additions.length === 0) return prev;
+      added = true;
+      return [...prev, ...additions];
+    });
+    if (added) {
+      setHasGeneratedQuestions(true);
+    }
+  }, [syncedQuestions, callUuid, isSimulatingMode]);
 
   const handleExtractWithHITL = async (extractionType: 'farmer_details' | 'query_details') => {
     if (transcriptsList.length === 0) {
@@ -1686,14 +1728,18 @@ export const CallInterface = () => {
         answer: finalAnswerMarkdown,
         agri_specialist: "ACC_AGENT",
         referenceSource: "acc_agent_hitl",
-        id: Date.now().toString(),
+        id: result?.savedQueryId || Date.now().toString(),
         weather,
         authorName,
         sourceName,
         sourceLink,
       };
 
-      setQuestions((prev) => [...prev, generatedQuestion]);
+      setQuestions((prev) =>
+        prev.some((q) => q.id === generatedQuestion.id)
+          ? prev
+          : [...prev, generatedQuestion]
+      );
       setHasGeneratedQuestions(true);
 
       // Mark the active query card as generated
@@ -1774,6 +1820,7 @@ export const CallInterface = () => {
                 // Clear transcripts, questions, summary, HITL and simulation states when a new call becomes active
                 setTranscriptsList([]);
                 setQuestions([]);
+                dismissedQuestionIdsRef.current.clear();
                 setTranslatedQuestions({});
                 setTranslatedAnswers({});
                 setTranslatingQuestions({});

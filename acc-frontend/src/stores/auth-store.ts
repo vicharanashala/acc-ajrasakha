@@ -1,6 +1,7 @@
-﻿import { create } from "zustand";
+import { create } from "zustand";
 import { devtools, persist } from "zustand/middleware";
 import { clearSessionId, getSessionId } from "@/lib/session";
+import { env } from "@/config/env";
 
 export const ACCESS_TOKEN_KEY = "acc-access-token";
 export const REFRESH_TOKEN_KEY = "acc-refresh-token";
@@ -107,8 +108,7 @@ export const useAuthStore = create<AuthStore>()(
 
           if (accessToken) {
             try {
-              const apiBase =
-                import.meta.env.VITE_API_BASE_URL || "http://localhost:4001/api";
+              const apiBase = env.apiBaseUrl();
               const sessionId = getSessionId();
               await fetch(`${apiBase}/auth/logout`, {
                 method: "POST",
@@ -160,3 +160,22 @@ export const useAuthStore = create<AuthStore>()(
     { name: "AuthStore", enabled: true }
   )
 );
+
+if (typeof window !== "undefined") {
+  window.addEventListener("storage", (event) => {
+    if (event.key === ACCESS_TOKEN_KEY || event.key === REFRESH_TOKEN_KEY) {
+      const accessToken = localStorage.getItem(ACCESS_TOKEN_KEY);
+      const refreshToken = localStorage.getItem(REFRESH_TOKEN_KEY);
+      if (accessToken && refreshToken) {
+        useAuthStore.setState({ accessToken, refreshToken });
+      } else if (!accessToken && !refreshToken) {
+        useAuthStore.setState({
+          user: null,
+          accessToken: null,
+          refreshToken: null,
+          isAuthenticated: false,
+        });
+      }
+    }
+  });
+}

@@ -134,17 +134,68 @@ export const initWebSocket = (server: Server) => {
       } catch {
         return;
       }
-      if (msg?.event !== 'sync_transcripts' || !msg.callId) return;
+      if ((msg?.event !== 'sync_transcripts' && msg?.event !== 'sync_questions') || !msg.callId) return;
       await authSettled;
       const userId = (ws as any).userId;
       const callUuid = String(msg.callId);
-      if (!userId || !plivoService.getCallRecipients(callUuid).has(userId) || ws.readyState !== WebSocket.OPEN) return;
-      ws.send(JSON.stringify({
-        type: 'transcript_history',
-        callId: callUuid,
-        turns: plivoService.getTranscriptTurns(callUuid),
-        timestamp: new Date().toISOString(),
-      }));
+      if (!userId || ws.readyState !== WebSocket.OPEN) return;
+
+      let isParticipant = plivoService.getCallRecipients(callUuid).has(userId);
+      if (!isParticipant) {
+        try {
+          const live = await callDetailsRepository.getLiveStatusByCallUuid(callUuid);
+          isParticipant = Boolean(
+            live &&
+            (live.agent?.userid?.toString() === userId ||
+              live.currentAgent?.userid?.toString() === userId ||
+              live.participants?.some((p) => p.userId === userId))
+          );
+          if (isParticipant) {
+            plivoService.addCallParticipant(callUuid, userId);
+          }
+        } catch {
+          // ignore DB lookup error
+        }
+      }
+      if (!isParticipant || ws.readyState !== WebSocket.OPEN) return;
+
+      if (msg.event === 'sync_transcripts') {
+        ws.send(JSON.stringify({
+          type: 'transcript_history',
+          callId: callUuid,
+          turns: plivoService.getTranscriptTurns(callUuid),
+          timestamp: new Date().toISOString(),
+        }));
+      }
+
+      try {
+        const queries = await callDetailsRepository.getQueriesByCallUuid(callUuid);
+        const generatedQuestions = (queries || [])
+          .filter((q) => q.type !== 'AI-drafted')
+          .map((q) => ({
+            id: q._id ? q._id.toString() : `${q.callUuid}-${q.question}`,
+            question: q.question || '',
+            answer: q.answer || '',
+            agri_specialist: q.agri_specialist || 'ACC_AGENT',
+            referenceSource: q.referenceSource || 'acc_agent_hitl',
+            authorName: q.authorName || '',
+            sourceName: q.sourceName || '',
+            sourceLink: q.sourceLink || '',
+            weather: q.weather ?? null,
+            createdAt: q.createdAt ? new Date(q.createdAt).toISOString() : undefined,
+          }));
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({
+            type: 'questions_history',
+            callId: callUuid,
+            callUuid,
+            questions: generatedQuestions,
+            timestamp: new Date().toISOString(),
+          }));
+        }
+      } catch {
+        // ignore query sync failure
+      }
     });
 
     // Authenticate client if token query param is provided
