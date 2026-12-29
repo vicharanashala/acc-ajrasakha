@@ -1022,6 +1022,18 @@ export class PlivoService {
       initiatedByName?: string;
     } | null;
     currentAgent?: any;
+    generatedQuestions?: Array<{
+      id: string;
+      question: string;
+      answer: string;
+      agri_specialist: string;
+      referenceSource: string;
+      weather?: any;
+      authorName?: string;
+      sourceName?: string;
+      sourceLink?: string;
+      createdAt?: string;
+    }>;
   } | null> {
     return apiFetch(`${this._baseUrl}/calls/${encodeURIComponent(callUuid)}/live-status`);
   }

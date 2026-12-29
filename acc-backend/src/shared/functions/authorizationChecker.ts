@@ -1,5 +1,5 @@
 import { JwtAuthService } from '#root/modules/auth/services/JwtAuthService.js';
-import { getFromContainer, Action } from 'routing-controllers';
+import { getFromContainer, Action, UnauthorizedError } from 'routing-controllers';
 
 export async function authorizationChecker(action: Action, roles: string[] = []): Promise<boolean> {
   const jwtAuthService = getFromContainer(JwtAuthService);
@@ -36,8 +36,11 @@ export async function authorizationChecker(action: Action, roles: string[] = [])
       }
     }
   } catch (error) {
-    console.error('Authorization error:', error);
-    return false;
+    if (error instanceof UnauthorizedError) {
+      return false;
+    }
+    console.error('Authorization infrastructure error:', error);
+    throw error;
   }
   return true;
 }
