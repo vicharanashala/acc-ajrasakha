@@ -58,11 +58,20 @@ describe('currentUserChecker', () => {
     );
   });
 
-  it('throws UnauthorizedError when auth service throws', async () => {
-    mockGetCurrentUserFromToken.mockRejectedValue(new Error('invalid signature'));
+  it('rethrows UnauthorizedError when auth service rejects token', async () => {
+    mockGetCurrentUserFromToken.mockRejectedValue(new UnauthorizedError('invalid signature'));
 
     await expect(currentUserChecker(makeAction('Bearer bad'))).rejects.toBeInstanceOf(
       UnauthorizedError,
+    );
+  });
+
+  it('rethrows infrastructure errors from auth service', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockGetCurrentUserFromToken.mockRejectedValue(new Error('db unavailable'));
+
+    await expect(currentUserChecker(makeAction('Bearer bad'))).rejects.toThrow(
+      'db unavailable',
     );
   });
 });

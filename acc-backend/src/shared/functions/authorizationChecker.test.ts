@@ -1,5 +1,6 @@
 import 'reflect-metadata';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { UnauthorizedError } from 'routing-controllers';
 
 const mockGetCurrentUserFromToken = vi.fn();
 
@@ -100,12 +101,20 @@ describe('authorizationChecker', () => {
     ).resolves.toBe(false);
   });
 
-  it('returns false when token verification throws', async () => {
-    vi.spyOn(console, 'error').mockImplementation(() => {});
-    mockGetCurrentUserFromToken.mockRejectedValue(new Error('expired'));
+  it('returns false when auth throws UnauthorizedError', async () => {
+    mockGetCurrentUserFromToken.mockRejectedValue(new UnauthorizedError('expired'));
 
     await expect(
       authorizationChecker(makeAction({ queryToken: 'bad-token' })),
     ).resolves.toBe(false);
+  });
+
+  it('rethrows infrastructure errors from auth service', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    mockGetCurrentUserFromToken.mockRejectedValue(new Error('db unavailable'));
+
+    await expect(
+      authorizationChecker(makeAction({ queryToken: 'bad-token' })),
+    ).rejects.toThrow('db unavailable');
   });
 });
