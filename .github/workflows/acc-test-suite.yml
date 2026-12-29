@@ -1,0 +1,164 @@
+name: ACC Test Suite (Layers 1, 2 & 3)
+
+on:
+  push:
+    branches:
+      - main
+      - feat/*
+      - fix/*
+    paths:
+      - 'acc-backend/**'
+      - 'acc-frontend/**'
+      - 'testing/**'
+      - 'package.json'
+      - '.github/workflows/acc-test-suite.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'acc-backend/**'
+      - 'acc-frontend/**'
+      - 'testing/**'
+      - 'package.json'
+      - '.github/workflows/acc-test-suite.yml'
+  schedule:
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test-acc-backend:
+    name: L1 - ACC Backend Build & Vitest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.4.1
+
+      - name: Install Dependencies
+        working-directory: acc-backend
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Build & Typecheck
+        working-directory: acc-backend
+        run: pnpm run build
+
+      - name: Run Unit Tests
+        working-directory: acc-backend
+        run: pnpm run test:ci
+
+      - name: Generate Verification Report
+        if: always()
+        run: node testing/reporters/format-acc-report.js backend
+
+      - name: Upload Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acc-backend-test-reports
+          path: acc-backend/reports/
+
+  test-acc-frontend:
+    name: L1 - ACC Frontend Build & Vitest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.4.1
+
+      - name: Install Dependencies
+        working-directory: acc-frontend
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Build & Typecheck
+        working-directory: acc-frontend
+        run: pnpm run build
+
+      - name: Run Unit Tests
+        working-directory: acc-frontend
+        run: pnpm run test:ci
+
+      - name: Generate Verification Report
+        if: always()
+        run: node testing/reporters/format-acc-report.js frontend
+
+      - name: Upload Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acc-frontend-test-reports
+          path: acc-frontend/reports/
+
+  layer2-contracts:
+    name: L2 - Cross-Boundary Contract Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate ACC Contracts
+        run: node testing/contracts/validate-contracts.js
+
+      - name: Upload Contract Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acc-layer2-contract-reports
+          path: testing/contracts/reports/
+
+  layer3-e2e-synthetic:
+    name: L3 - E2E Synthetic Journey
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    needs: [test-acc-backend, test-acc-frontend, layer2-contracts]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Run Synthetic Journey
+        run: node testing/e2e-synthetic/synthetic-acc-journey.js
+
+      - name: Upload E2E Reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acc-layer3-e2e-reports
+          path: testing/e2e-synthetic/reports/

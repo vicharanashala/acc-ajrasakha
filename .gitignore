@@ -1,0 +1,7 @@
+# Test & CI reports
+reports/
+**/reports/
+
+# Dependencies & OS artifacts
+node_modules/
+.DS_Store
